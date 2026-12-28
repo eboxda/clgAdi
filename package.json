@@ -47,5 +47,8 @@
       "unicode": true,
       "shortcutName": "WebSource Inspector"
     }
+  },
+  "dependencies": {
+    "monaco-editor": "^0.58.0"
   }
 }

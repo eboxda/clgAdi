@@ -11,6 +11,7 @@ const {
   sanitizeFaviconUrl
 } = require("../shared/validation");
 const { hardenBrowserSession } = require("./security-guards");
+const { CdpTabSession } = require("../services/cdp-client");
 
 /**
  * Manages isolated WebContentsView browser tabs owned exclusively by the Main process.
@@ -23,11 +24,14 @@ class TabManager {
    * @param {(notice: { level: string, message: string }) => void} options.onNotice
    * @param {(params: object, tab: object) => void} options.onContextMenu
    */
-  constructor({ window, onTabsUpdated, onNotice, onContextMenu }) {
+  constructor({ window, onTabsUpdated, onNotice, onContextMenu, onNetworkUpdate, onDomChanged, onCdpDetached }) {
     this.window = window;
     this.onTabsUpdated = onTabsUpdated;
     this.onNotice = onNotice;
     this.onContextMenu = onContextMenu;
+    this.onNetworkUpdate = onNetworkUpdate;
+    this.onDomChanged = onDomChanged;
+    this.onCdpDetached = onCdpDetached;
 
     /** @type {Map<number, { id: number, view: WebContentsView, url: string, title: string, favicon: string, isLoading: boolean, progress: number, canGoBack: boolean, canGoForward: boolean, zoomFactor: number, lastError: string, crashed: boolean }>} */
     this.tabs = new Map();
@@ -75,9 +79,18 @@ class TabManager {
     });
 
     const id = this.nextTabId++;
+    const cdp = new CdpTabSession({
+      tabId: id,
+      webContents: view.webContents,
+      onNetworkUpdate: payload => this.onNetworkUpdate?.(payload),
+      onDomChanged: payload => this.onDomChanged?.(payload),
+      onDetached: payload => this.onCdpDetached?.(payload)
+    });
+
     const tab = {
       id,
       view,
+      cdp,
       url: targetUrl,
       title: "New Tab",
       favicon: "",
@@ -92,6 +105,11 @@ class TabManager {
 
     this.tabs.set(id, tab);
     this._bindWebContentsEvents(tab);
+
+    // Attach CDP before loading so initial HTML/CSS/JS responses are captured.
+    cdp.attach().catch(() => {
+      // Non-fatal: tab browsing continues even if debugger attach fails.
+    });
 
     if (activate || this.activeTabId === null) {
       this.switchTab(id);
@@ -155,6 +173,12 @@ class TabManager {
       tab.crashed = false;
       refreshHistoryFlags();
       this._emitState();
+    });
+
+    wc.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
+      if (isMainFrame && !isInPlace && tab.cdp) {
+        tab.cdp.resetForNavigation();
+      }
     });
 
     wc.on("did-navigate", (_event, url) => {
@@ -292,6 +316,11 @@ class TabManager {
     }
 
     this.tabs.delete(tabId);
+    try {
+      tab.cdp?.destroy();
+    } catch {
+      // Ignore cleanup race
+    }
     try {
       if (!tab.view.webContents.isDestroyed()) {
         tab.view.webContents.close();
@@ -437,6 +466,11 @@ class TabManager {
     }
   }
 
+  getCdpSession(tabId) {
+    const tab = this._requireTab(tabId);
+    return tab.cdp;
+  }
+
   _requireTab(tabId) {
     const tab = this.tabs.get(tabId);
     if (!tab || tab.view.webContents.isDestroyed()) {
@@ -477,6 +511,11 @@ class TabManager {
    */
   destroyAll() {
     for (const tab of this.tabs.values()) {
+      try {
+        tab.cdp?.destroy();
+      } catch {
+        // Ignore teardown races
+      }
       try {
         if (!this.window.isDestroyed()) {
           this.window.contentView.removeChildView(tab.view);

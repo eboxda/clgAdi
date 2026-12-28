@@ -18,10 +18,31 @@ const IPC_CHANNELS = Object.freeze({
   LAYOUT_SET_VIEWPORT_VISIBLE: "layout:set-viewport-visible",
   BROWSER_OPEN_EXTERNAL: "browser:open-external",
   BROWSER_COPY_TEXT: "browser:copy-text",
+  // Inspector (Phase 3–4)
+  INSPECTOR_ATTACH: "inspector:attach",
+  INSPECTOR_GET_DOM_TREE: "inspector:get-dom-tree",
+  INSPECTOR_GET_LIVE_HTML: "inspector:get-live-html",
+  INSPECTOR_GET_ORIGINAL_HTML: "inspector:get-original-html",
+  INSPECTOR_GET_NODE_HTML: "inspector:get-node-html",
+  INSPECTOR_GET_ASSETS: "inspector:get-assets",
+  INSPECTOR_SET_LIVE: "inspector:set-live",
+  INSPECTOR_SAVE_TEXT: "inspector:save-text",
+  INSPECTOR_GET_SOURCE_MAP: "inspector:get-source-map",
+  // Network & Resources (Phase 5)
+  NETWORK_LIST: "network:list",
+  NETWORK_DETAIL: "network:detail",
+  NETWORK_CLEAR: "network:clear",
+  NETWORK_SET_PAUSED: "network:set-paused",
+  NETWORK_SET_PRESERVE: "network:set-preserve",
+  RESOURCES_LIST: "resources:list",
+  RESOURCES_GET_BODY: "resources:get-body",
   // Main -> Renderer push channels
   EVENT_TABS_UPDATED: "tabs:updated",
   EVENT_UI_COMMAND: "ui:command",
-  EVENT_NOTICE: "app:notice"
+  EVENT_NOTICE: "app:notice",
+  EVENT_NETWORK_BATCH: "network:batch",
+  EVENT_DOM_CHANGED: "inspector:dom-changed",
+  EVENT_CDP_DETACHED: "inspector:detached"
 });
 
 const LIMITS = Object.freeze({
