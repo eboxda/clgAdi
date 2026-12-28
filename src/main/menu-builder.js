@@ -133,6 +133,11 @@ function buildAppMenu({ getTabManager, sendUiCommand }) {
         },
         { type: "separator" },
         {
+          label: "Pick Element on Page",
+          accelerator: "CmdOrCtrl+Shift+C",
+          click: () => sendUiCommand("toggle-pick-mode")
+        },
+        {
           label: "Toggle Inspector Pane",
           accelerator: "CmdOrCtrl+Shift+I",
           click: () => sendUiCommand("toggle-inspector")
@@ -230,10 +235,16 @@ function showTabContextMenu({ window, tabManager, params, tab, sendUiCommand }) 
     });
   }
 
-  items.push({
-    label: "Open Inspector Panel",
-    click: () => sendUiCommand("open-inspector")
-  });
+  items.push(
+    {
+      label: "Inspect Element (Pick)",
+      click: () => sendUiCommand("start-pick-mode")
+    },
+    {
+      label: "Open Inspector Panel",
+      click: () => sendUiCommand("open-inspector")
+    }
+  );
 
   const menu = Menu.buildFromTemplate(items);
   menu.popup({ window });

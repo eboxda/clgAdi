@@ -20,15 +20,17 @@ class CdpTabSession {
    * @param {(payload: object) => void} options.onDomChanged
    * @param {(payload: object) => void} options.onDetached
    */
-  constructor({ tabId, webContents, onNetworkUpdate, onDomChanged, onDetached }) {
+  constructor({ tabId, webContents, onNetworkUpdate, onDomChanged, onDetached, onNodePicked }) {
     this.tabId = tabId;
     this.webContents = webContents;
     this.onNetworkUpdate = onNetworkUpdate;
     this.onDomChanged = onDomChanged;
     this.onDetached = onDetached;
+    this.onNodePicked = onNodePicked;
 
     this.capture = new CaptureManager();
     this.attached = false;
+    this.pickMode = false;
     this.mainFrameId = null;
     this.mainDocumentRequestId = null;
     this.liveMonitoring = true;
@@ -59,6 +61,8 @@ class CdpTabSession {
       });
       await this.webContents.debugger.sendCommand("Page.enable");
       await this.webContents.debugger.sendCommand("DOM.enable");
+      await this.webContents.debugger.sendCommand("CSS.enable").catch(() => {});
+      await this.webContents.debugger.sendCommand("Overlay.enable").catch(() => {});
 
       const frameTree = await this.webContents.debugger.sendCommand("Page.getFrameTree").catch(() => null);
       if (frameTree && frameTree.frameTree && frameTree.frameTree.frame) {
@@ -175,6 +179,35 @@ class CdpTabSession {
       return;
     }
 
+    if (method === "Overlay.inspectNodeRequested") {
+      this.pickMode = false;
+      try {
+        await this.webContents.debugger.sendCommand("Overlay.setInspectMode", {
+          mode: "none",
+          highlightConfig: {}
+        });
+        await this.webContents.debugger.sendCommand("DOM.getDocument", { depth: 1 });
+        const { nodeIds } = await this.webContents.debugger.sendCommand("DOM.pushNodesByBackendIdsToFrontend", {
+          backendNodeIds: [params.backendNodeId]
+        });
+        const nodeId = nodeIds && nodeIds[0];
+        if (nodeId) {
+          const details = await this.getNodeDetails(nodeId);
+          await this.highlightNode(nodeId).catch(() => {});
+          this.onNodePicked?.({ tabId: this.tabId, details });
+        }
+      } catch {
+        this.onNodePicked?.({ tabId: this.tabId, details: null, error: "Could not resolve the clicked element." });
+      }
+      return;
+    }
+
+    if (method === "Overlay.inspectModeCanceled") {
+      this.pickMode = false;
+      this.onNodePicked?.({ tabId: this.tabId, canceled: true });
+      return;
+    }
+
     if (
       method === "DOM.documentUpdated" ||
       method === "DOM.childNodeInserted" ||
@@ -262,6 +295,269 @@ class CdpTabSession {
       nodeId: Number(nodeId)
     });
     return outerHTML || "";
+  }
+
+  /**
+   * Enables or disables Chromium's native element picker overlay.
+   * When user clicks an element on the page, Overlay.inspectNodeRequested fires without triggering links.
+   * @param {boolean} enabled
+   */
+  async setPickMode(enabled) {
+    await this._ensureAttached();
+    await this.webContents.debugger.sendCommand("Overlay.enable").catch(() => {});
+    const next = Boolean(enabled);
+    this.pickMode = next;
+    await this.webContents.debugger.sendCommand("Overlay.setInspectMode", {
+      mode: next ? "searchForNode" : "none",
+      highlightConfig: next ? _highlightConfig() : {}
+    });
+    return { pickMode: this.pickMode };
+  }
+
+  async highlightNode(nodeId) {
+    await this._ensureAttached();
+    await this.webContents.debugger.sendCommand("Overlay.highlightNode", {
+      nodeId: Number(nodeId),
+      highlightConfig: _highlightConfig()
+    });
+    return true;
+  }
+
+  async clearHighlight() {
+    await this._ensureAttached();
+    await this.webContents.debugger.sendCommand("Overlay.hideHighlight").catch(() => {});
+    return true;
+  }
+
+  /**
+   * Collects full element details (outerHTML, attributes, selector, box model, computed & matched CSS, related URLs).
+   * @param {number} nodeId
+   */
+  async getNodeDetails(nodeId) {
+    await this._ensureAttached();
+    const id = Number(nodeId);
+    const [{ node }, { outerHTML }, computedRes, matchedRes, boxRes] = await Promise.all([
+      this.webContents.debugger.sendCommand("DOM.describeNode", { nodeId: id, depth: 1 }),
+      this.webContents.debugger.sendCommand("DOM.getOuterHTML", { nodeId: id }),
+      this.webContents.debugger.sendCommand("CSS.getComputedStyleForNode", { nodeId: id }).catch(() => ({ computedStyle: [] })),
+      this.webContents.debugger.sendCommand("CSS.getMatchedStylesForNode", { nodeId: id }).catch(() => ({})),
+      this.webContents.debugger.sendCommand("DOM.getBoxModel", { nodeId: id }).catch(() => null)
+    ]);
+
+    const attributes = [];
+    if (node && Array.isArray(node.attributes)) {
+      for (let i = 0; i < node.attributes.length; i += 2) {
+        attributes.push({ name: node.attributes[i], value: node.attributes[i + 1] ?? "" });
+      }
+    }
+
+    const tagName = (node && (node.localName || node.nodeName || "")).toLowerCase();
+    const idAttr = attributes.find(a => a.name === "id")?.value || "";
+    const classAttr = attributes.find(a => a.name === "class")?.value || "";
+    const selector = `${tagName || "node"}${idAttr ? `#${idAttr}` : ""}${
+      classAttr
+        ? "." + classAttr.trim().split(/\s+/).filter(Boolean).slice(0, 4).join(".")
+        : ""
+    }`;
+
+    const inlineStyle = attributes.find(a => a.name === "style")?.value || "";
+
+    const matchedRules = [];
+    if (matchedRes && Array.isArray(matchedRes.matchedCSSRules)) {
+      for (const entry of matchedRes.matchedCSSRules.slice(0, 40)) {
+        const rule = entry.rule || {};
+        const origin = rule.origin || "regular";
+        if (origin === "user-agent") continue;
+        const selectorText = rule.selectorList ? rule.selectorList.text : "";
+        const styleText = rule.style && typeof rule.style.cssText === "string"
+          ? rule.style.cssText.trim()
+          : (rule.style && Array.isArray(rule.style.cssProperties)
+            ? rule.style.cssProperties
+              .filter(p => p && p.name && !p.disabled && p.value !== undefined)
+              .map(p => `${p.name}: ${p.value};`)
+              .join("\n  ")
+            : "");
+        if (!selectorText && !styleText) continue;
+
+        let sourceUrl = "";
+        let sourceLine = null;
+        if (rule.styleSheetId) {
+          try {
+            const header = this._getStyleSheetMeta(rule.styleSheetId);
+            sourceUrl = header.sourceURL || "";
+          } catch {
+            // Ignore missing header
+          }
+        }
+        if (rule.style && rule.style.range) {
+          sourceLine = rule.style.range.startLine + 1;
+        }
+
+        matchedRules.push({
+          selector: selectorText,
+          origin,
+          sourceUrl,
+          sourceLine,
+          cssText: styleText
+        });
+      }
+    }
+
+    const computedAll = (computedRes && Array.isArray(computedRes.computedStyle))
+      ? computedRes.computedStyle
+      : [];
+    const interestingProps = new Set([
+      "display", "position", "top", "right", "bottom", "left", "z-index",
+      "width", "height", "min-width", "max-width", "min-height", "max-height",
+      "margin-top", "margin-right", "margin-bottom", "margin-left",
+      "padding-top", "padding-right", "padding-bottom", "padding-left",
+      "color", "background-color", "background-image",
+      "font-family", "font-size", "font-weight", "line-height", "text-align",
+      "border", "border-radius", "opacity", "overflow", "flex-direction", "justify-content", "align-items", "gap"
+    ]);
+    const computed = computedAll.filter(p => interestingProps.has(p.name));
+
+    const box = boxRes && boxRes.model ? {
+      width: Math.round(boxRes.model.width || 0),
+      height: Math.round(boxRes.model.height || 0)
+    } : null;
+
+    // Extract related URLs referenced on or inside this node
+    const relatedUrls = [];
+    for (const attr of attributes) {
+      if (["href", "src", "poster", "action", "srcset", "data-src"].includes(attr.name.toLowerCase()) && attr.value) {
+        try {
+          const resolved = new URL(attr.value, this.webContents.getURL()).toString();
+          relatedUrls.push({ attr: attr.name, url: resolved });
+        } catch {
+          relatedUrls.push({ attr: attr.name, url: attr.value });
+        }
+      }
+    }
+
+    return {
+      nodeId: id,
+      tagName,
+      selector,
+      attributes,
+      inlineStyle,
+      outerHTML: outerHTML || "",
+      matchedRules,
+      computed,
+      computedCount: computedAll.length,
+      box,
+      relatedUrls,
+      pageUrl: this.webContents.getURL()
+    };
+  }
+
+  _getStyleSheetMeta(_styleSheetId) {
+    return { sourceURL: "" };
+  }
+
+  /**
+   * Edits an element's outerHTML directly in the live in-memory page DOM (never modifies remote server).
+   * @param {number} nodeId
+   * @param {string} outerHTML
+   */
+  async setNodeOuterHtml(nodeId, outerHTML) {
+    await this._ensureAttached();
+    const id = Number(nodeId);
+    const parentInfo = await this.webContents.debugger.sendCommand("DOM.describeNode", { nodeId: id, depth: 0 });
+    await this.webContents.debugger.sendCommand("DOM.setOuterHTML", {
+      nodeId: id,
+      outerHTML: String(outerHTML)
+    });
+    return { ok: true, nodeName: parentInfo?.node?.localName || "element" };
+  }
+
+  /**
+   * Sets an attribute live on the selected DOM element.
+   * @param {number} nodeId
+   * @param {string} name
+   * @param {string} value
+   */
+  async setNodeAttribute(nodeId, name, value) {
+    await this._ensureAttached();
+    const attrName = String(name || "").trim();
+    if (!/^[a-zA-Z_:][a-zA-Z0-9_.:-]*$/.test(attrName)) {
+      throw new TypeError("Invalid HTML attribute name.");
+    }
+    await this.webContents.debugger.sendCommand("DOM.setAttributeValue", {
+      nodeId: Number(nodeId),
+      name: attrName,
+      value: String(value ?? "")
+    });
+    return this.getNodeDetails(nodeId);
+  }
+
+  /**
+   * Removes an attribute live from the selected DOM element.
+   * @param {number} nodeId
+   * @param {string} name
+   */
+  async removeNodeAttribute(nodeId, name) {
+    await this._ensureAttached();
+    await this.webContents.debugger.sendCommand("DOM.removeAttribute", {
+      nodeId: Number(nodeId),
+      name: String(name || "").trim()
+    });
+    return this.getNodeDetails(nodeId);
+  }
+
+  /**
+   * Removes a DOM node from the live in-memory page.
+   * @param {number} nodeId
+   */
+  async removeNode(nodeId) {
+    await this._ensureAttached();
+    await this.webContents.debugger.sendCommand("DOM.removeNode", {
+      nodeId: Number(nodeId)
+    });
+    await this.clearHighlight().catch(() => {});
+    return true;
+  }
+
+  /**
+   * Injects or updates a live local preview <style> override block in the current page DOM.
+   * Runs inside a read/style isolated world with zero Node privileges.
+   * @param {string} cssText
+   */
+  async applyLiveCss(cssText) {
+    await this._ensureAttached();
+    const frameTree = await this.webContents.debugger.sendCommand("Page.getFrameTree");
+    const mainFrameId = frameTree.frameTree.frame.id;
+    const { executionContextId } = await this.webContents.debugger.sendCommand("Page.createIsolatedWorld", {
+      frameId: mainFrameId,
+      worldName: "WebSourceInspectorStyleEdit",
+      grantUniveralAccess: false
+    });
+
+    const safeCssLiteral = JSON.stringify(String(cssText || ""));
+    const expression = `(() => {
+      const ID = "__wsi_live_css_override__";
+      let style = document.getElementById(ID);
+      const css = ${safeCssLiteral};
+      if (!css.trim()) {
+        if (style) style.remove();
+        return { applied: false, length: 0 };
+      }
+      if (!style) {
+        style = document.createElement("style");
+        style.id = ID;
+        style.setAttribute("data-wsi-live-edit", "true");
+        (document.head || document.documentElement).appendChild(style);
+      }
+      style.textContent = css;
+      return { applied: true, length: css.length };
+    })()`;
+
+    const evalRes = await this.webContents.debugger.sendCommand("Runtime.evaluate", {
+      expression,
+      contextId: executionContextId,
+      returnByValue: true
+    });
+    return (evalRes && evalRes.result && evalRes.result.value) || { applied: true, length: 0 };
   }
 
   /**
@@ -360,6 +656,19 @@ class CdpTabSession {
       capturedJs
     };
   }
+}
+
+function _highlightConfig() {
+  return {
+    showInfo: true,
+    showStyles: true,
+    showRulers: false,
+    showExtensionLines: false,
+    contentColor: { r: 88, g: 166, b: 255, a: 0.25 },
+    paddingColor: { r: 63, g: 185, b: 80, a: 0.22 },
+    borderColor: { r: 210, g: 153, b: 34, a: 0.45 },
+    marginColor: { r: 248, g: 81, b: 73, a: 0.18 }
+  };
 }
 
 function _simplifyDomNode(node, depth, maxNodes, counter) {

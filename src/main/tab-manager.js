@@ -24,7 +24,7 @@ class TabManager {
    * @param {(notice: { level: string, message: string }) => void} options.onNotice
    * @param {(params: object, tab: object) => void} options.onContextMenu
    */
-  constructor({ window, onTabsUpdated, onNotice, onContextMenu, onNetworkUpdate, onDomChanged, onCdpDetached }) {
+  constructor({ window, onTabsUpdated, onNotice, onContextMenu, onNetworkUpdate, onDomChanged, onCdpDetached, onNodePicked }) {
     this.window = window;
     this.onTabsUpdated = onTabsUpdated;
     this.onNotice = onNotice;
@@ -32,6 +32,7 @@ class TabManager {
     this.onNetworkUpdate = onNetworkUpdate;
     this.onDomChanged = onDomChanged;
     this.onCdpDetached = onCdpDetached;
+    this.onNodePicked = onNodePicked;
 
     /** @type {Map<number, { id: number, view: WebContentsView, url: string, title: string, favicon: string, isLoading: boolean, progress: number, canGoBack: boolean, canGoForward: boolean, zoomFactor: number, lastError: string, crashed: boolean }>} */
     this.tabs = new Map();
@@ -84,7 +85,8 @@ class TabManager {
       webContents: view.webContents,
       onNetworkUpdate: payload => this.onNetworkUpdate?.(payload),
       onDomChanged: payload => this.onDomChanged?.(payload),
-      onDetached: payload => this.onCdpDetached?.(payload)
+      onDetached: payload => this.onCdpDetached?.(payload),
+      onNodePicked: payload => this.onNodePicked?.(payload)
     });
 
     const tab = {

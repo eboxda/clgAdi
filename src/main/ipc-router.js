@@ -168,6 +168,82 @@ function registerIpcHandlers({ getWindow, rendererHtmlPath, getTabManager }) {
     }
   });
 
+  // Live Element Picker & Live Page Editing
+  handle(IPC_CHANNELS.INSPECTOR_SET_PICK_MODE, async (_event, rawTabId, enabled) => {
+    const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));
+    return cdp.setPickMode(Boolean(enabled));
+  });
+
+  handle(IPC_CHANNELS.INSPECTOR_GET_NODE_DETAILS, async (_event, rawTabId, nodeId) => {
+    const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));
+    const numNodeId = Number(nodeId);
+    if (!Number.isSafeInteger(numNodeId) || numNodeId <= 0) {
+      throw new TypeError("Invalid DOM node identifier.");
+    }
+    return cdp.getNodeDetails(numNodeId);
+  });
+
+  handle(IPC_CHANNELS.INSPECTOR_HIGHLIGHT_NODE, async (_event, rawTabId, nodeId) => {
+    const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));
+    const numNodeId = Number(nodeId);
+    if (!Number.isSafeInteger(numNodeId) || numNodeId <= 0) {
+      throw new TypeError("Invalid DOM node identifier.");
+    }
+    return cdp.highlightNode(numNodeId);
+  });
+
+  handle(IPC_CHANNELS.INSPECTOR_CLEAR_HIGHLIGHT, async (_event, rawTabId) => {
+    const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));
+    return cdp.clearHighlight();
+  });
+
+  handle(IPC_CHANNELS.INSPECTOR_SET_OUTER_HTML, async (_event, rawTabId, nodeId, outerHTML) => {
+    const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));
+    const numNodeId = Number(nodeId);
+    if (!Number.isSafeInteger(numNodeId) || numNodeId <= 0) {
+      throw new TypeError("Invalid DOM node identifier.");
+    }
+    return cdp.setNodeOuterHtml(numNodeId, assertClipboardText(outerHTML));
+  });
+
+  handle(IPC_CHANNELS.INSPECTOR_SET_ATTRIBUTE, async (_event, rawTabId, nodeId, name, value) => {
+    const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));
+    const numNodeId = Number(nodeId);
+    if (!Number.isSafeInteger(numNodeId) || numNodeId <= 0) {
+      throw new TypeError("Invalid DOM node identifier.");
+    }
+    if (typeof name !== "string" || name.length > 128) {
+      throw new TypeError("Invalid attribute name.");
+    }
+    return cdp.setNodeAttribute(numNodeId, name, String(value ?? ""));
+  });
+
+  handle(IPC_CHANNELS.INSPECTOR_REMOVE_ATTRIBUTE, async (_event, rawTabId, nodeId, name) => {
+    const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));
+    const numNodeId = Number(nodeId);
+    if (!Number.isSafeInteger(numNodeId) || numNodeId <= 0) {
+      throw new TypeError("Invalid DOM node identifier.");
+    }
+    if (typeof name !== "string" || !name.trim()) {
+      throw new TypeError("Invalid attribute name.");
+    }
+    return cdp.removeNodeAttribute(numNodeId, name);
+  });
+
+  handle(IPC_CHANNELS.INSPECTOR_REMOVE_NODE, async (_event, rawTabId, nodeId) => {
+    const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));
+    const numNodeId = Number(nodeId);
+    if (!Number.isSafeInteger(numNodeId) || numNodeId <= 0) {
+      throw new TypeError("Invalid DOM node identifier.");
+    }
+    return cdp.removeNode(numNodeId);
+  });
+
+  handle(IPC_CHANNELS.INSPECTOR_APPLY_LIVE_CSS, async (_event, rawTabId, cssText) => {
+    const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));
+    return cdp.applyLiveCss(assertClipboardText(cssText));
+  });
+
   // Network & Resources
   handle(IPC_CHANNELS.NETWORK_LIST, (_event, rawTabId, filter) => {
     const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));

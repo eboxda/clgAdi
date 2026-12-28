@@ -30,6 +30,7 @@ function initializeApplication() {
     onNetworkUpdate: payload => sendToChrome(IPC_CHANNELS.EVENT_NETWORK_BATCH, payload),
     onDomChanged: payload => sendToChrome(IPC_CHANNELS.EVENT_DOM_CHANGED, payload),
     onCdpDetached: payload => sendToChrome(IPC_CHANNELS.EVENT_CDP_DETACHED, payload),
+    onNodePicked: payload => sendToChrome(IPC_CHANNELS.EVENT_NODE_PICKED, payload),
     onContextMenu: (params, tab) => {
       showTabContextMenu({
         window: mainWindow,

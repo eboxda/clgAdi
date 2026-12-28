@@ -78,11 +78,12 @@ export function createToolbar(container, handlers) {
   const divider = document.createElement("span");
   divider.className = "toolbar-divider";
 
+  const pickBtn = makeIconButton("pick", "Pick element on page to inspect & edit (Ctrl+Shift+C)", handlers.onTogglePick);
   const externalBtn = makeIconButton("external", "Open in default browser", handlers.onOpenExternal);
   const dockBtn = makeIconButton("dockRight", "Toggle dock orientation (Ctrl+Shift+D)", handlers.onToggleDock);
   const inspectorBtn = makeIconButton("panel", "Toggle inspector pane (Ctrl+Shift+I)", handlers.onToggleInspector);
 
-  rightGroup.append(zoomOutBtn, zoomLabel, zoomInBtn, divider, externalBtn, dockBtn, inspectorBtn);
+  rightGroup.append(zoomOutBtn, zoomLabel, zoomInBtn, divider, pickBtn, externalBtn, dockBtn, inspectorBtn);
   container.append(navGroup, form, rightGroup);
 
   function render(state) {
@@ -121,6 +122,8 @@ export function createToolbar(container, handlers) {
     dockBtn.appendChild(createIcon(state.dockMode === "right" ? "dockBottom" : "dockRight"));
     dockBtn.title = state.dockMode === "right" ? "Dock inspector to bottom (Ctrl+Shift+D)" : "Dock inspector to right (Ctrl+Shift+D)";
 
+    pickBtn.classList.toggle("active", Boolean(state.pickMode));
+    pickBtn.disabled = !activeTab;
     inspectorBtn.classList.toggle("active", state.inspectorVisible);
   }
 

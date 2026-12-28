@@ -13,7 +13,8 @@ const ICON_PATHS = Object.freeze({
   zoomOut: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35M8 11h6",
   dockRight: "M3 4h18v16H3zM14 4v16",
   dockBottom: "M3 4h18v16H3zM3 14h18",
-  panel: "M4 4h16v16H4zM15 4v16"
+  panel: "M4 4h16v16H4zM15 4v16",
+  pick: "M4 4l7 17 2.5-7.5L21 11z"
 });
 
 /**

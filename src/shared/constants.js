@@ -28,6 +28,16 @@ const IPC_CHANNELS = Object.freeze({
   INSPECTOR_SET_LIVE: "inspector:set-live",
   INSPECTOR_SAVE_TEXT: "inspector:save-text",
   INSPECTOR_GET_SOURCE_MAP: "inspector:get-source-map",
+  // Live Element Picker & Live Page Editing
+  INSPECTOR_SET_PICK_MODE: "inspector:set-pick-mode",
+  INSPECTOR_GET_NODE_DETAILS: "inspector:get-node-details",
+  INSPECTOR_HIGHLIGHT_NODE: "inspector:highlight-node",
+  INSPECTOR_CLEAR_HIGHLIGHT: "inspector:clear-highlight",
+  INSPECTOR_SET_OUTER_HTML: "inspector:set-outer-html",
+  INSPECTOR_SET_ATTRIBUTE: "inspector:set-attribute",
+  INSPECTOR_REMOVE_ATTRIBUTE: "inspector:remove-attribute",
+  INSPECTOR_REMOVE_NODE: "inspector:remove-node",
+  INSPECTOR_APPLY_LIVE_CSS: "inspector:apply-live-css",
   // Network & Resources (Phase 5)
   NETWORK_LIST: "network:list",
   NETWORK_DETAIL: "network:detail",
@@ -42,7 +52,8 @@ const IPC_CHANNELS = Object.freeze({
   EVENT_NOTICE: "app:notice",
   EVENT_NETWORK_BATCH: "network:batch",
   EVENT_DOM_CHANGED: "inspector:dom-changed",
-  EVENT_CDP_DETACHED: "inspector:detached"
+  EVENT_CDP_DETACHED: "inspector:detached",
+  EVENT_NODE_PICKED: "inspector:node-picked"
 });
 
 const LIMITS = Object.freeze({

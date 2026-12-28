@@ -7,6 +7,7 @@ const initialState = {
   dockMode: "right", // "right" | "bottom"
   splitRatio: 0.58,
   activeInspectorTab: "overview",
+  pickMode: false,
   appInfo: null
 };
 

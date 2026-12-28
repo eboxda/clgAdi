@@ -29,6 +29,15 @@ const CHANNELS = Object.freeze({
   INSPECTOR_SET_LIVE: "inspector:set-live",
   INSPECTOR_SAVE_TEXT: "inspector:save-text",
   INSPECTOR_GET_SOURCE_MAP: "inspector:get-source-map",
+  INSPECTOR_SET_PICK_MODE: "inspector:set-pick-mode",
+  INSPECTOR_GET_NODE_DETAILS: "inspector:get-node-details",
+  INSPECTOR_HIGHLIGHT_NODE: "inspector:highlight-node",
+  INSPECTOR_CLEAR_HIGHLIGHT: "inspector:clear-highlight",
+  INSPECTOR_SET_OUTER_HTML: "inspector:set-outer-html",
+  INSPECTOR_SET_ATTRIBUTE: "inspector:set-attribute",
+  INSPECTOR_REMOVE_ATTRIBUTE: "inspector:remove-attribute",
+  INSPECTOR_REMOVE_NODE: "inspector:remove-node",
+  INSPECTOR_APPLY_LIVE_CSS: "inspector:apply-live-css",
   NETWORK_LIST: "network:list",
   NETWORK_DETAIL: "network:detail",
   NETWORK_CLEAR: "network:clear",
@@ -41,7 +50,8 @@ const CHANNELS = Object.freeze({
   EVENT_NOTICE: "app:notice",
   EVENT_NETWORK_BATCH: "network:batch",
   EVENT_DOM_CHANGED: "inspector:dom-changed",
-  EVENT_CDP_DETACHED: "inspector:detached"
+  EVENT_CDP_DETACHED: "inspector:detached",
+  EVENT_NODE_PICKED: "inspector:node-picked"
 });
 
 async function unwrap(promise) {
@@ -100,7 +110,16 @@ contextBridge.exposeInMainWorld("wsi", Object.freeze({
     getAssets: tabId => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_GET_ASSETS, tabId)),
     setLive: (tabId, options) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_SET_LIVE, tabId, options)),
     saveText: payload => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_SAVE_TEXT, payload)),
-    getSourceMap: (tabId, requestId) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_GET_SOURCE_MAP, tabId, requestId))
+    getSourceMap: (tabId, requestId) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_GET_SOURCE_MAP, tabId, requestId)),
+    setPickMode: (tabId, enabled) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_SET_PICK_MODE, tabId, enabled)),
+    getNodeDetails: (tabId, nodeId) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_GET_NODE_DETAILS, tabId, nodeId)),
+    highlightNode: (tabId, nodeId) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_HIGHLIGHT_NODE, tabId, nodeId)),
+    clearHighlight: tabId => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_CLEAR_HIGHLIGHT, tabId)),
+    setOuterHtml: (tabId, nodeId, outerHTML) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_SET_OUTER_HTML, tabId, nodeId, outerHTML)),
+    setAttribute: (tabId, nodeId, name, value) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_SET_ATTRIBUTE, tabId, nodeId, name, value)),
+    removeAttribute: (tabId, nodeId, name) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_REMOVE_ATTRIBUTE, tabId, nodeId, name)),
+    removeNode: (tabId, nodeId) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_REMOVE_NODE, tabId, nodeId)),
+    applyLiveCss: (tabId, cssText) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_APPLY_LIVE_CSS, tabId, cssText))
   }),
   network: Object.freeze({
     list: (tabId, filter) => unwrap(ipcRenderer.invoke(CHANNELS.NETWORK_LIST, tabId, filter)),
@@ -119,6 +138,7 @@ contextBridge.exposeInMainWorld("wsi", Object.freeze({
     onNotice: cb => subscribe(CHANNELS.EVENT_NOTICE, cb),
     onNetworkBatch: cb => subscribe(CHANNELS.EVENT_NETWORK_BATCH, cb),
     onDomChanged: cb => subscribe(CHANNELS.EVENT_DOM_CHANGED, cb),
-    onCdpDetached: cb => subscribe(CHANNELS.EVENT_CDP_DETACHED, cb)
+    onCdpDetached: cb => subscribe(CHANNELS.EVENT_CDP_DETACHED, cb),
+    onNodePicked: cb => subscribe(CHANNELS.EVENT_NODE_PICKED, cb)
   })
 }));
