@@ -3,22 +3,21 @@ import { createTabBar } from "./components/tab-bar.js";
 import { createToolbar } from "./components/toolbar.js";
 import { createSplitPane } from "./components/split-pane.js";
 import { createStatusBar } from "./components/status-bar.js";
+import { createHtmlInspector } from "./components/html-inspector.js";
+import { createSourceInspector } from "./components/source-inspector.js";
+import { createNetworkMonitor } from "./components/network-monitor.js";
 
 const INSPECTOR_TABS = [
-  { id: "overview", label: "Overview", phase: "Phase 2" },
-  { id: "html", label: "HTML", phase: "Phase 3" },
-  { id: "css", label: "CSS", phase: "Phase 4" },
-  { id: "js", label: "JS", phase: "Phase 4" },
-  { id: "network", label: "Network", phase: "Phase 5" },
+  { id: "html", label: "HTML" },
+  { id: "css", label: "CSS" },
+  { id: "js", label: "JS" },
+  { id: "network", label: "Network" },
+  { id: "overview", label: "Overview" },
   { id: "resources", label: "Resources", phase: "Phase 6" },
   { id: "export", label: "Export", phase: "Phase 7" }
 ];
 
-const PHASE_DETAILS = {
-  html: "Phase 3 adds the CDP-backed live DOM tree inspector, Original Server Response vs Live Rendered DOM toggle, search, copy element/full DOM, HTML export, and isolated-world MutationObserver live monitoring.",
-  css: "Phase 4 adds linked stylesheet discovery, inline <style> blocks, inline style attributes, unavailable cross-origin indicators, and the local Monaco Editor code viewer.",
-  js: "Phase 4 adds external/inline script inspection, search, copy/export, accessible source-map loading (honestly distinguishing minified code from mapped source), and Monaco Editor.",
-  network: "Phase 5 adds the CDP Network Monitor tracking requests, redirects, status codes, MIME types, sizes, timings, initiator, cache status, failures, bounded ring buffers, and privacy-by-default header redaction.",
+const UPCOMING_DETAILS = {
   resources: "Phase 6 adds categorized asset management (images, fonts, CSS, JS, media, other), image previews, metadata, and safe individual/category downloads.",
   export: "Phase 7 adds Download All export with collision-free safe filenames, manifest.json, optional offline reference rewriting with uncaptured-item reporting, and streaming ZIP export."
 };
@@ -44,6 +43,8 @@ const aboutCloseEl = document.getElementById("about-close");
 const aboutOkEl = document.getElementById("about-ok");
 
 let noticeTimer = 0;
+let lastLoadedUrl = "";
+let lastTabId = null;
 
 function showNotice(level, message) {
   noticeBarEl.className = `notice-bar ${level || "info"}`;
@@ -132,6 +133,36 @@ const splitPane = createSplitPane({
 
 const statusBar = createStatusBar(statusBarEl);
 
+// Persistent inspector panels (keeps Monaco editor & state warm across tab switches)
+const htmlInspector = createHtmlInspector({ api, onNotice: showNotice, getActiveTabId });
+const cssInspector = createSourceInspector({ kind: "css", api, onNotice: showNotice, getActiveTabId });
+const jsInspector = createSourceInspector({ kind: "js", api, onNotice: showNotice, getActiveTabId });
+const networkMonitor = createNetworkMonitor({ api, onNotice: showNotice, getActiveTabId });
+
+const overviewPane = document.createElement("div");
+overviewPane.className = "inspector-scroll";
+const upcomingPane = document.createElement("div");
+upcomingPane.className = "inspector-scroll";
+
+inspectorBodyEl.append(
+  htmlInspector.element,
+  cssInspector.element,
+  jsInspector.element,
+  networkMonitor.element,
+  overviewPane,
+  upcomingPane
+);
+
+let lastInspectorTab = "";
+
+function refreshActiveInspector() {
+  const current = store.getState().activeInspectorTab;
+  if (current === "html") htmlInspector.refresh();
+  else if (current === "css") cssInspector.refresh();
+  else if (current === "js") jsInspector.refresh();
+  else if (current === "network") networkMonitor.refresh();
+}
+
 function renderInspector(state) {
   inspectorTabsEl.textContent = "";
   for (const def of INSPECTOR_TABS) {
@@ -147,86 +178,40 @@ function renderInspector(state) {
     inspectorTabsEl.appendChild(btn);
   }
 
-  inspectorBodyEl.textContent = "";
-  const activeTab = state.tabs.find(tab => tab.id === state.activeTabId) || null;
-  const currentTool = INSPECTOR_TABS.find(t => t.id === state.activeInspectorTab) || INSPECTOR_TABS[0];
+  const currentId = state.activeInspectorTab;
+  htmlInspector.element.hidden = currentId !== "html";
+  cssInspector.element.hidden = currentId !== "css";
+  jsInspector.element.hidden = currentId !== "js";
+  networkMonitor.element.hidden = currentId !== "network";
+  overviewPane.hidden = currentId !== "overview";
+  upcomingPane.hidden = currentId !== "resources" && currentId !== "export";
 
-  if (currentTool.id === "overview") {
-    const card = document.createElement("div");
-    card.className = "panel-card";
-
-    const header = document.createElement("div");
-    header.className = "panel-card-header";
-    const title = document.createElement("h3");
-    title.className = "panel-card-title";
-    title.textContent = "Active Tab Session";
-    const badge = document.createElement("span");
-    badge.className = "phase-badge ready";
-    badge.textContent = "Isolated View Active";
-    header.append(title, badge);
-
-    const grid = document.createElement("div");
-    grid.className = "meta-grid";
-    const rows = [
-      ["Tab ID", activeTab ? String(activeTab.id) : "—"],
-      ["Title", activeTab ? (activeTab.title || "New Tab") : "—"],
-      ["URL", activeTab ? (activeTab.url || "about:blank") : "—"],
-      ["Zoom", activeTab ? `${Math.round((activeTab.zoomFactor || 1) * 100)}%` : "—"],
-      ["State", activeTab ? (activeTab.crashed ? "Crashed" : activeTab.isLoading ? "Loading" : "Ready") : "—"]
-    ];
-    if (activeTab && activeTab.lastError) {
-      rows.push(["Last Error", activeTab.lastError]);
-    }
-
-    for (const [k, v] of rows) {
-      const keyEl = document.createElement("div");
-      keyEl.className = "meta-key";
-      keyEl.textContent = k;
-      const valEl = document.createElement("div");
-      valEl.className = k === "Last Error" ? "meta-value error-text" : "meta-value";
-      valEl.textContent = v;
-      grid.append(keyEl, valEl);
-    }
-
-    const actions = document.createElement("div");
-    actions.className = "btn-row";
-
-    const copyUrlBtn = document.createElement("button");
-    copyUrlBtn.type = "button";
-    copyUrlBtn.className = "btn-secondary";
-    copyUrlBtn.textContent = "Copy URL";
-    copyUrlBtn.disabled = !activeTab || !activeTab.url;
-    copyUrlBtn.addEventListener("click", async () => {
-      if (!activeTab) return;
-      const ok = await runAction(() => api.browser.copyText(activeTab.url));
-      if (ok) showNotice("info", "Copied tab URL to clipboard.");
-    });
-
-    const loadExampleBtn = document.createElement("button");
-    loadExampleBtn.type = "button";
-    loadExampleBtn.className = "btn-secondary";
-    loadExampleBtn.textContent = "Load example.com";
-    loadExampleBtn.disabled = !activeTab;
-    loadExampleBtn.addEventListener("click", () => {
-      if (activeTab) runAction(() => api.tabs.navigate(activeTab.id, "https://example.com/"));
-    });
-
-    actions.append(copyUrlBtn, loadExampleBtn);
-    card.append(header, grid, actions);
-
-    const securityCard = document.createElement("div");
-    securityCard.className = "panel-card";
-    const secTitle = document.createElement("h3");
-    secTitle.className = "panel-card-title";
-    secTitle.textContent = "Security & Technical Truth";
-    const secDesc = document.createElement("p");
-    secDesc.className = "panel-description";
-    secDesc.textContent = "Every website tab runs in a sandboxed WebContentsView with contextIsolation enabled, nodeIntegration disabled, webSecurity enabled, and zero preload scripts. WebSource Inspector only observes client-side resources delivered to Chromium—never backend code, private databases, or bypassed access controls.";
-    securityCard.append(secTitle, secDesc);
-
-    inspectorBodyEl.append(card, securityCard);
-    return;
+  if (currentId === "overview") {
+    renderOverview(state);
+  } else if (currentId === "resources" || currentId === "export") {
+    renderUpcoming(currentId);
   }
+
+  if (currentId !== lastInspectorTab) {
+    lastInspectorTab = currentId;
+    if (currentId === "html") {
+      htmlInspector.relayout();
+      htmlInspector.refresh();
+    } else if (currentId === "css") {
+      cssInspector.relayout();
+      cssInspector.refresh();
+    } else if (currentId === "js") {
+      jsInspector.relayout();
+      jsInspector.refresh();
+    } else if (currentId === "network") {
+      networkMonitor.refresh();
+    }
+  }
+}
+
+function renderOverview(state) {
+  overviewPane.textContent = "";
+  const activeTab = state.tabs.find(tab => tab.id === state.activeTabId) || null;
 
   const card = document.createElement("div");
   card.className = "panel-card";
@@ -234,18 +219,91 @@ function renderInspector(state) {
   header.className = "panel-card-header";
   const title = document.createElement("h3");
   title.className = "panel-card-title";
-  title.textContent = `${currentTool.label} Inspector`;
+  title.textContent = "Active Tab Session";
   const badge = document.createElement("span");
-  badge.className = "phase-badge";
-  badge.textContent = currentTool.phase;
+  badge.className = "phase-badge ready";
+  badge.textContent = "CDP + Isolated View";
   header.append(title, badge);
 
+  const grid = document.createElement("div");
+  grid.className = "meta-grid";
+  const rows = [
+    ["Tab ID", activeTab ? String(activeTab.id) : "—"],
+    ["Title", activeTab ? (activeTab.title || "New Tab") : "—"],
+    ["URL", activeTab ? (activeTab.url || "about:blank") : "—"],
+    ["Zoom", activeTab ? `${Math.round((activeTab.zoomFactor || 1) * 100)}%` : "—"],
+    ["State", activeTab ? (activeTab.crashed ? "Crashed" : activeTab.isLoading ? "Loading" : "Ready") : "—"]
+  ];
+  if (activeTab && activeTab.lastError) rows.push(["Last Error", activeTab.lastError]);
+
+  for (const [k, v] of rows) {
+    const keyEl = document.createElement("div");
+    keyEl.className = "meta-key";
+    keyEl.textContent = k;
+    const valEl = document.createElement("div");
+    valEl.className = k === "Last Error" ? "meta-value error-text" : "meta-value";
+    valEl.textContent = v;
+    grid.append(keyEl, valEl);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "btn-row";
+
+  const copyUrlBtn = document.createElement("button");
+  copyUrlBtn.type = "button";
+  copyUrlBtn.className = "btn-secondary";
+  copyUrlBtn.textContent = "Copy URL";
+  copyUrlBtn.disabled = !activeTab || !activeTab.url;
+  copyUrlBtn.addEventListener("click", async () => {
+    if (!activeTab) return;
+    const ok = await runAction(() => api.browser.copyText(activeTab.url));
+    if (ok) showNotice("info", "Copied tab URL to clipboard.");
+  });
+
+  const loadExampleBtn = document.createElement("button");
+  loadExampleBtn.type = "button";
+  loadExampleBtn.className = "btn-secondary";
+  loadExampleBtn.textContent = "Load example.com";
+  loadExampleBtn.disabled = !activeTab;
+  loadExampleBtn.addEventListener("click", () => {
+    if (activeTab) runAction(() => api.tabs.navigate(activeTab.id, "https://example.com/"));
+  });
+
+  actions.append(copyUrlBtn, loadExampleBtn);
+  card.append(header, grid, actions);
+
+  const securityCard = document.createElement("div");
+  securityCard.className = "panel-card";
+  const secTitle = document.createElement("h3");
+  secTitle.className = "panel-card-title";
+  secTitle.textContent = "Security & Technical Truth";
+  const secDesc = document.createElement("p");
+  secDesc.className = "panel-description";
+  secDesc.textContent = "Every website tab runs in a sandboxed WebContentsView with contextIsolation enabled, nodeIntegration disabled, webSecurity enabled, and zero preload scripts. Live DOM can differ from the original server HTML response, and minified JS/CSS may not match original source.";
+  securityCard.append(secTitle, secDesc);
+
+  overviewPane.append(card, securityCard);
+}
+
+function renderUpcoming(id) {
+  upcomingPane.textContent = "";
+  const def = INSPECTOR_TABS.find(t => t.id === id);
+  const card = document.createElement("div");
+  card.className = "panel-card";
+  const header = document.createElement("div");
+  header.className = "panel-card-header";
+  const title = document.createElement("h3");
+  title.className = "panel-card-title";
+  title.textContent = `${def.label} Inspector`;
+  const badge = document.createElement("span");
+  badge.className = "phase-badge";
+  badge.textContent = def.phase;
+  header.append(title, badge);
   const desc = document.createElement("p");
   desc.className = "panel-description";
-  desc.textContent = PHASE_DETAILS[currentTool.id] || "";
-
+  desc.textContent = UPCOMING_DETAILS[id] || "";
   card.append(header, desc);
-  inspectorBodyEl.appendChild(card);
+  upcomingPane.appendChild(card);
 }
 
 function renderProgress(state) {
@@ -309,9 +367,7 @@ aboutModalEl.addEventListener("click", event => {
   if (event.target === aboutModalEl) closeAboutModal();
 });
 window.addEventListener("keydown", event => {
-  if (event.key === "Escape" && !aboutModalEl.hidden) {
-    closeAboutModal();
-  }
+  if (event.key === "Escape" && !aboutModalEl.hidden) closeAboutModal();
 });
 
 store.subscribe(state => {
@@ -321,6 +377,13 @@ store.subscribe(state => {
   splitPane.render(state);
   renderInspector(state);
   statusBar.render(state);
+
+  const active = state.tabs.find(t => t.id === state.activeTabId) || null;
+  if (active && (!active.isLoading && (active.url !== lastLoadedUrl || active.id !== lastTabId))) {
+    lastLoadedUrl = active.url;
+    lastTabId = active.id;
+    refreshActiveInspector();
+  }
 });
 
 api.events.onTabsUpdated(tabState => {
@@ -328,6 +391,24 @@ api.events.onTabsUpdated(tabState => {
     activeTabId: tabState.activeTabId,
     tabs: tabState.tabs
   });
+});
+
+api.events.onNetworkBatch(payload => {
+  if (payload && payload.tabId === store.getState().activeTabId) {
+    networkMonitor.updateBatch(payload);
+  }
+});
+
+api.events.onDomChanged(payload => {
+  if (payload && payload.tabId === store.getState().activeTabId) {
+    htmlInspector.onDomChanged(payload.changeCount || 0);
+  }
+});
+
+api.events.onCdpDetached(payload => {
+  if (payload && payload.tabId === store.getState().activeTabId) {
+    showNotice("warn", `Inspector detached (${payload.reason}). Click Refresh to re-attach.`);
+  }
 });
 
 api.events.onNotice(notice => {
@@ -346,6 +427,8 @@ api.events.onUiCommand(payload => {
 });
 
 async function bootstrap() {
+  // Default to the HTML source viewer so website coding is immediately visible!
+  store.setState({ activeInspectorTab: "html" });
   splitPane.applyLayout();
   const [info, tabState] = await Promise.all([
     api.app.getInfo().catch(() => null),

@@ -2,8 +2,7 @@
 
 const { contextBridge, ipcRenderer } = require("electron");
 
-// Note: Preload runs with sandbox: true, so channel constants are intentionally
-// declared inline rather than via relative require() (which sandboxed preloads block).
+// Preload runs with sandbox: true; channel constants stay inline so no relative require() is used.
 const CHANNELS = Object.freeze({
   APP_INFO: "app:info",
   TABS_LIST: "tabs:list",
@@ -21,15 +20,30 @@ const CHANNELS = Object.freeze({
   LAYOUT_SET_VIEWPORT_VISIBLE: "layout:set-viewport-visible",
   BROWSER_OPEN_EXTERNAL: "browser:open-external",
   BROWSER_COPY_TEXT: "browser:copy-text",
+  INSPECTOR_ATTACH: "inspector:attach",
+  INSPECTOR_GET_DOM_TREE: "inspector:get-dom-tree",
+  INSPECTOR_GET_LIVE_HTML: "inspector:get-live-html",
+  INSPECTOR_GET_ORIGINAL_HTML: "inspector:get-original-html",
+  INSPECTOR_GET_NODE_HTML: "inspector:get-node-html",
+  INSPECTOR_GET_ASSETS: "inspector:get-assets",
+  INSPECTOR_SET_LIVE: "inspector:set-live",
+  INSPECTOR_SAVE_TEXT: "inspector:save-text",
+  INSPECTOR_GET_SOURCE_MAP: "inspector:get-source-map",
+  NETWORK_LIST: "network:list",
+  NETWORK_DETAIL: "network:detail",
+  NETWORK_CLEAR: "network:clear",
+  NETWORK_SET_PAUSED: "network:set-paused",
+  NETWORK_SET_PRESERVE: "network:set-preserve",
+  RESOURCES_LIST: "resources:list",
+  RESOURCES_GET_BODY: "resources:get-body",
   EVENT_TABS_UPDATED: "tabs:updated",
   EVENT_UI_COMMAND: "ui:command",
-  EVENT_NOTICE: "app:notice"
+  EVENT_NOTICE: "app:notice",
+  EVENT_NETWORK_BATCH: "network:batch",
+  EVENT_DOM_CHANGED: "inspector:dom-changed",
+  EVENT_CDP_DETACHED: "inspector:detached"
 });
 
-/**
- * Unwraps the structured IPC response envelope ({ ok, data, error }).
- * @param {Promise<{ ok: boolean, data?: any, error?: { code: string, message: string } }>} promise
- */
 async function unwrap(promise) {
   const result = await promise;
   if (!result || typeof result !== "object") {
@@ -43,13 +57,6 @@ async function unwrap(promise) {
   return result.data;
 }
 
-/**
- * Subscribes safely to an allowlisted Main -> Renderer push channel.
- * Strips the Electron IpcRendererEvent object before invoking the callback.
- * @param {string} channel
- * @param {(payload: any) => void} callback
- * @returns {() => void} Unsubscribe function
- */
 function subscribe(channel, callback) {
   if (typeof callback !== "function") {
     throw new TypeError("Listener callback must be a function.");
@@ -84,9 +91,34 @@ contextBridge.exposeInMainWorld("wsi", Object.freeze({
     openExternal: url => unwrap(ipcRenderer.invoke(CHANNELS.BROWSER_OPEN_EXTERNAL, url)),
     copyText: text => unwrap(ipcRenderer.invoke(CHANNELS.BROWSER_COPY_TEXT, text))
   }),
+  inspector: Object.freeze({
+    attach: tabId => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_ATTACH, tabId)),
+    getDomTree: (tabId, maxDepth) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_GET_DOM_TREE, tabId, maxDepth)),
+    getLiveHtml: tabId => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_GET_LIVE_HTML, tabId)),
+    getOriginalHtml: tabId => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_GET_ORIGINAL_HTML, tabId)),
+    getNodeHtml: (tabId, nodeId) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_GET_NODE_HTML, tabId, nodeId)),
+    getAssets: tabId => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_GET_ASSETS, tabId)),
+    setLive: (tabId, options) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_SET_LIVE, tabId, options)),
+    saveText: payload => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_SAVE_TEXT, payload)),
+    getSourceMap: (tabId, requestId) => unwrap(ipcRenderer.invoke(CHANNELS.INSPECTOR_GET_SOURCE_MAP, tabId, requestId))
+  }),
+  network: Object.freeze({
+    list: (tabId, filter) => unwrap(ipcRenderer.invoke(CHANNELS.NETWORK_LIST, tabId, filter)),
+    detail: (tabId, requestId) => unwrap(ipcRenderer.invoke(CHANNELS.NETWORK_DETAIL, tabId, requestId)),
+    clear: tabId => unwrap(ipcRenderer.invoke(CHANNELS.NETWORK_CLEAR, tabId)),
+    setPaused: (tabId, paused) => unwrap(ipcRenderer.invoke(CHANNELS.NETWORK_SET_PAUSED, tabId, paused)),
+    setPreserve: (tabId, preserve) => unwrap(ipcRenderer.invoke(CHANNELS.NETWORK_SET_PRESERVE, tabId, preserve))
+  }),
+  resources: Object.freeze({
+    list: (tabId, category) => unwrap(ipcRenderer.invoke(CHANNELS.RESOURCES_LIST, tabId, category)),
+    getBody: (tabId, requestId) => unwrap(ipcRenderer.invoke(CHANNELS.RESOURCES_GET_BODY, tabId, requestId))
+  }),
   events: Object.freeze({
     onTabsUpdated: cb => subscribe(CHANNELS.EVENT_TABS_UPDATED, cb),
     onUiCommand: cb => subscribe(CHANNELS.EVENT_UI_COMMAND, cb),
-    onNotice: cb => subscribe(CHANNELS.EVENT_NOTICE, cb)
+    onNotice: cb => subscribe(CHANNELS.EVENT_NOTICE, cb),
+    onNetworkBatch: cb => subscribe(CHANNELS.EVENT_NETWORK_BATCH, cb),
+    onDomChanged: cb => subscribe(CHANNELS.EVENT_DOM_CHANGED, cb),
+    onCdpDetached: cb => subscribe(CHANNELS.EVENT_CDP_DETACHED, cb)
   })
 }));

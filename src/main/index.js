@@ -27,6 +27,9 @@ function initializeApplication() {
     window: mainWindow,
     onTabsUpdated: state => sendToChrome(IPC_CHANNELS.EVENT_TABS_UPDATED, state),
     onNotice: notice => sendToChrome(IPC_CHANNELS.EVENT_NOTICE, notice),
+    onNetworkUpdate: payload => sendToChrome(IPC_CHANNELS.EVENT_NETWORK_BATCH, payload),
+    onDomChanged: payload => sendToChrome(IPC_CHANNELS.EVENT_DOM_CHANGED, payload),
+    onCdpDetached: payload => sendToChrome(IPC_CHANNELS.EVENT_CDP_DETACHED, payload),
     onContextMenu: (params, tab) => {
       showTabContextMenu({
         window: mainWindow,
