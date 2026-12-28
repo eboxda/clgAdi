@@ -266,6 +266,23 @@ export function createHtmlInspector({ api, onNotice, getActiveTabId, onPickState
   container.append(controls, banner, selectedPane, splitArea);
 
   const codeViewer = createCodeViewer(codeHost, {
+    allowEdit: true,
+    applyLabel: "Apply Page HTML",
+    onApply: async html => {
+      const tabId = getActiveTabId();
+      if (!tabId) return;
+      try {
+        if (mode === "tree" && selectedNodeId) {
+          await api.inspector.setOuterHtml(tabId, selectedNodeId, html);
+          onNotice("info", "Applied element HTML live on the page (in-memory only; reload reverts).");
+        } else {
+          await api.inspector.setDocumentHtml(tabId, html);
+          onNotice("info", "Applied full page HTML live (in-memory only; reload reverts).");
+        }
+      } catch (err) {
+        onNotice("error", `Live HTML apply failed: ${err.message}`);
+      }
+    },
     onCopy: async text => {
       if (!text) return;
       await api.browser.copyText(text).then(() => onNotice("info", "Copied HTML to clipboard."));
@@ -586,18 +603,21 @@ export function createHtmlInspector({ api, onNotice, getActiveTabId, onPickState
         renderSelectedView();
       } else if (mode === "live") {
         const data = await api.inspector.getLiveHtml(tabId);
-        banner.textContent = "Live Rendered DOM (current document after JS). Click 'Pick Element' (Ctrl+Shift+C) to click & edit any element on the page.";
+        codeViewer.setAllowEdit(true);
+        banner.textContent = "Live Rendered DOM — click inside editor, edit any HTML or <style> value (e.g. #081843), then click 'Apply Page HTML' (or Ctrl+S). Reload reverts.";
         codeViewer.setValue({
           text: data.html || "<!-- Empty document -->",
           language: "html",
           label: `Live DOM · ${data.url || "about:blank"}`,
           filename: "live-dom.html",
-          badge: "LIVE DOM · READ-ONLY"
+          badge: "LIVE EDIT · Local Tab Only",
+          startEditable: true
         });
       } else if (mode === "original") {
         const data = await api.inspector.getOriginalHtml(tabId);
+        codeViewer.setAllowEdit(false);
         banner.textContent = data.available
-          ? `Original Server Response (HTTP ${data.status ?? "—"}, ${data.mimeType || "text/html"}) captured from CDP Network.`
+          ? `Original Server Response (HTTP ${data.status ?? "—"}, ${data.mimeType || "text/html"}) captured from CDP Network (read-only snapshot).`
           : data.note;
         codeViewer.setValue({
           text: data.available ? data.html : `<!-- ${data.note} -->`,
@@ -607,6 +627,7 @@ export function createHtmlInspector({ api, onNotice, getActiveTabId, onPickState
           badge: data.available ? "SERVER HTML · READ-ONLY" : "UNAVAILABLE"
         });
       } else {
+        codeViewer.setAllowEdit(true);
         banner.textContent = "Interactive Live DOM Tree — click any node to inspect & edit its HTML, CSS, and attributes live.";
         lastTree = await api.inspector.getDomTree(tabId, 10);
         renderDomTree(lastTree, searchInput.value);
@@ -785,7 +806,8 @@ export function createHtmlInspector({ api, onNotice, getActiveTabId, onPickState
 
   function onDomChanged(changeCount) {
     metaBadge.textContent = `${changeCount} updates`;
-    if (liveEnabled && container.isConnected && !container.hidden && (mode === "live" || mode === "tree")) {
+    // Do NOT overwrite the user's code while they are actively editing in Live DOM!
+    if (liveEnabled && container.isConnected && !container.hidden && mode === "tree") {
       refresh();
     }
   }

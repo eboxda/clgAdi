@@ -34,6 +34,7 @@ const IPC_CHANNELS = Object.freeze({
   INSPECTOR_HIGHLIGHT_NODE: "inspector:highlight-node",
   INSPECTOR_CLEAR_HIGHLIGHT: "inspector:clear-highlight",
   INSPECTOR_SET_OUTER_HTML: "inspector:set-outer-html",
+  INSPECTOR_SET_DOCUMENT_HTML: "inspector:set-document-html",
   INSPECTOR_SET_ATTRIBUTE: "inspector:set-attribute",
   INSPECTOR_REMOVE_ATTRIBUTE: "inspector:remove-attribute",
   INSPECTOR_REMOVE_NODE: "inspector:remove-node",

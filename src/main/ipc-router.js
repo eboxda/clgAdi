@@ -206,6 +206,11 @@ function registerIpcHandlers({ getWindow, rendererHtmlPath, getTabManager }) {
     return cdp.setNodeOuterHtml(numNodeId, assertClipboardText(outerHTML));
   });
 
+  handle(IPC_CHANNELS.INSPECTOR_SET_DOCUMENT_HTML, async (_event, rawTabId, fullHtml) => {
+    const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));
+    return cdp.setDocumentHtml(assertClipboardText(fullHtml));
+  });
+
   handle(IPC_CHANNELS.INSPECTOR_SET_ATTRIBUTE, async (_event, rawTabId, nodeId, name, value) => {
     const cdp = getTabManager().getCdpSession(assertTabId(rawTabId));
     const numNodeId = Number(nodeId);

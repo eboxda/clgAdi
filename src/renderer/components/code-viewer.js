@@ -127,12 +127,15 @@ export function createCodeViewer(host, {
   let currentText = "";
   let currentLang = "html";
   let currentFilename = "source.html";
+  let allowEditRuntime = allowEdit;
 
   fallbackArea.addEventListener("input", () => {
     currentText = fallbackArea.value;
   });
 
   function syncEditUi() {
+    editToggleBtn.hidden = !allowEditRuntime;
+    applyBtn.hidden = !allowEditRuntime || !onApply;
     editToggleBtn.classList.toggle("active", editable);
     editToggleBtn.textContent = editable ? "Editing ON" : "Edit Live";
     fallbackArea.readOnly = !editable;
@@ -172,6 +175,13 @@ export function createCodeViewer(host, {
     editor.onDidChangeModelContent(() => {
       if (editor) currentText = editor.getValue();
     });
+
+    // Quick keyboard shortcut: Ctrl+S inside editor triggers Apply Live when editing is active.
+    if (onApply) {
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+        if (allowEditRuntime && editable) onApply(getValue());
+      });
+    }
   });
 
   function setValue({ text = "", language = "plaintext", label = "", filename = "source.txt", badge = "READ-ONLY · Local Snapshot", startEditable = false } = {}) {
@@ -179,8 +189,11 @@ export function createCodeViewer(host, {
     currentLang = language;
     currentFilename = filename || "source.txt";
     labelEl.textContent = label || currentFilename;
-    if (allowEdit && typeof startEditable === "boolean") {
+    if (typeof startEditable === "boolean" && allowEditRuntime) {
       editable = startEditable;
+      syncEditUi();
+    } else if (!allowEditRuntime) {
+      editable = false;
       syncEditUi();
     }
     if (!editable) {
@@ -212,9 +225,19 @@ export function createCodeViewer(host, {
   }
 
   function setEditable(next) {
-    if (!allowEdit) return;
+    if (!allowEditRuntime) return;
     editable = Boolean(next);
     syncEditUi();
+  }
+
+  function setAllowEdit(next) {
+    allowEditRuntime = Boolean(next);
+    if (!allowEditRuntime) editable = false;
+    syncEditUi();
+  }
+
+  function isEditable() {
+    return editable;
   }
 
   function relayout() {
@@ -258,5 +281,5 @@ export function createCodeViewer(host, {
   copyBtn.addEventListener("click", () => onCopy(getValue()));
   saveBtn.addEventListener("click", () => onSave(getValue(), currentFilename));
 
-  return { setValue, getValue, setEditable, relayout };
+  return { setValue, getValue, setEditable, setAllowEdit, isEditable, relayout };
 }

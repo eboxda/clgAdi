@@ -485,6 +485,30 @@ class CdpTabSession {
   }
 
   /**
+   * Replaces the live document's <html> element (full-page live preview edit).
+   * Never modifies any remote server file; reload reverts immediately.
+   * @param {string} fullHtml
+   */
+  async setDocumentHtml(fullHtml) {
+    await this._ensureAttached();
+    const { root } = await this.webContents.debugger.sendCommand("DOM.getDocument", { depth: 1 });
+    const htmlNode = (root.children || []).find(n => n.nodeType === 1 && String(n.localName || n.nodeName).toLowerCase() === "html")
+      || await this.webContents.debugger.sendCommand("DOM.querySelector", { nodeId: root.nodeId, selector: "html" }).then(r => ({ nodeId: r.nodeId }));
+
+    if (!htmlNode || !htmlNode.nodeId) {
+      throw new Error("Could not locate the root <html> element.");
+    }
+
+    // Strip leading <!DOCTYPE ...> if present because DOM.setOuterHTML operates on the <html> element.
+    const cleaned = String(fullHtml || "").replace(/^\s*<!doctype[^>]*>\s*/i, "");
+    await this.webContents.debugger.sendCommand("DOM.setOuterHTML", {
+      nodeId: htmlNode.nodeId,
+      outerHTML: cleaned
+    });
+    return { ok: true };
+  }
+
+  /**
    * Sets an attribute live on the selected DOM element.
    * @param {number} nodeId
    * @param {string} name

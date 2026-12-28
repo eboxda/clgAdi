@@ -50,6 +50,20 @@ export function createSourceInspector({ kind, api, onNotice, getActiveTabId }) {
   container.append(toolbar, split);
 
   const codeViewer = createCodeViewer(codeHost, {
+    allowEdit: isCss,
+    applyLabel: "Apply CSS Live",
+    onApply: isCss
+      ? async css => {
+        const tabId = getActiveTabId();
+        if (!tabId) return;
+        try {
+          await api.inspector.applyLiveCss(tabId, css);
+          onNotice("info", "Applied CSS live to the page (in-memory only; reload reverts).");
+        } catch (err) {
+          onNotice("error", `Live CSS apply failed: ${err.message}`);
+        }
+      }
+      : null,
     onCopy: async text => {
       if (!text) return;
       try {
@@ -130,7 +144,8 @@ export function createSourceInspector({ kind, api, onNotice, getActiveTabId }) {
         language: isCss ? "css" : "javascript",
         label: item.title,
         filename: item.filename,
-        badge: `${item.group.toUpperCase()} · READ-ONLY`
+        badge: isCss ? "LIVE EDIT · CSS Override" : `${item.group.toUpperCase()} · READ-ONLY`,
+        startEditable: isCss
       });
       return;
     }
@@ -171,7 +186,8 @@ export function createSourceInspector({ kind, api, onNotice, getActiveTabId }) {
         language: isCss ? "css" : "javascript",
         label: item.title,
         filename: item.filename,
-        badge: isCss ? "CAPTURED CSS · READ-ONLY" : "DELIVERED JS (may be minified)"
+        badge: isCss ? "LIVE EDIT · CSS Override" : "DELIVERED JS (may be minified)",
+        startEditable: isCss
       });
     } catch (err) {
       onNotice("error", `Could not read source body: ${err.message}`);
