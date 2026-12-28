@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; webview-src https: http:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; font-src 'self' data: https: http:">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WebSource Inspector</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">W</span><span>WebSource <b>Inspector</b></span></div>
+    <div class="address-row">
+      <button id="backBtn" class="nav-btn" title="Back">←</button>
+      <button id="forwardBtn" class="nav-btn" title="Forward">→</button>
+      <button id="reloadBtn" class="nav-btn" title="Reload">↻</button>
+      <input id="address" value="https://example.com" spellcheck="false" aria-label="Website address">
+      <button id="goBtn" class="primary">Go</button>
+    </div>
+    <div class="top-actions">
+      <button id="liveBtn" class="toggle active">● Live</button>
+      <button id="downloadAllBtn" class="primary">↓ Download All</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="browser-panel">
+      <div class="page-heading"><span id="pageTitle">New tab</span><span id="pageUrl" class="muted"></span></div>
+      <webview id="browser" src="https://example.com" partition="persist:website-inspector" allowpopups></webview>
+      <div class="statusbar"><span id="browserStatus">Ready</span><span id="resourceCount">0 captured resources</span></div>
+    </section>
+
+    <aside class="inspector-panel">
+      <div class="panel-heading">
+        <div><span class="eyebrow">DEVELOPER TOOLS</span><h2>Inspector</h2></div>
+        <span class="live-dot" id="liveDot"></span>
+      </div>
+      <nav class="tabs" aria-label="Inspector sections">
+        <button class="tab active" data-tab="html">HTML</button>
+        <button class="tab" data-tab="css">CSS</button>
+        <button class="tab" data-tab="js">JS</button>
+        <button class="tab" data-tab="network">Network</button>
+        <button class="tab" data-tab="assets">Assets</button>
+      </nav>
+
+      <section class="toolbar">
+        <span id="sectionLabel">LIVE DOM</span>
+        <div class="toolbar-actions">
+          <button id="refreshBtn">Refresh</button>
+          <button id="copyBtn">Copy</button>
+          <button id="saveBtn" class="primary small">Save</button>
+        </div>
+      </section>
+      <div id="content" class="content">
+        <div class="empty-state"><div class="empty-icon">⌘</div><h3>Ready to inspect</h3><p>Visit a website, then choose HTML, CSS, JS, Network or Assets.</p></div>
+      </div>
+      <footer class="inspector-footer"><span id="inspectStatus">Waiting for page</span><span>Chromium DevTools Protocol</span></footer>
+    </aside>
+  </main>
+  <script src="renderer.js"></script>
+</body>
+</html>

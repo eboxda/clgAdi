@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none';"
+  >
+  <title>WebSource Inspector</title>
+  <link rel="stylesheet" href="./styles/tokens.css">
+  <link rel="stylesheet" href="./styles/layout.css">
+  <link rel="stylesheet" href="./styles/inspector.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="chrome-header">
+      <div id="tab-bar" class="tab-bar" role="tablist" aria-label="Browser tabs"></div>
+      <div id="toolbar" class="toolbar" role="toolbar" aria-label="Navigation toolbar"></div>
+      <div class="progress-track" aria-hidden="true">
+        <div id="progress-bar" class="progress-bar"></div>
+      </div>
+    </header>
+
+    <main id="workspace" class="workspace dock-right">
+      <section id="browser-pane" class="browser-pane" aria-label="Website viewport">
+        <div id="viewport-slot" class="viewport-slot">
+          <div class="viewport-fallback">
+            <span class="viewport-fallback-title">WebSource Inspector</span>
+            <span class="viewport-fallback-sub">Isolated Chromium viewport</span>
+          </div>
+        </div>
+      </section>
+
+      <div
+        id="split-resizer"
+        class="split-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize browser and inspector panes"
+        tabindex="0"
+      ></div>
+
+      <aside id="inspector-pane" class="inspector-pane" aria-label="Inspector panel">
+        <nav id="inspector-tabs" class="inspector-tabs" role="tablist" aria-label="Inspector tools"></nav>
+        <div id="inspector-body" class="inspector-body"></div>
+      </aside>
+    </main>
+
+    <div id="notice-bar" class="notice-bar" role="status" aria-live="polite" hidden>
+      <span id="notice-text" class="notice-text"></span>
+      <button id="notice-dismiss" class="notice-dismiss" type="button" aria-label="Dismiss message">Dismiss</button>
+    </div>
+
+    <footer id="status-bar" class="status-bar"></footer>
+
+    <div id="about-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="about-title" hidden>
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="about-title">About WebSource Inspector</h2>
+          <button id="about-close" class="icon-btn" type="button" aria-label="Close about dialog">&times;</button>
+        </div>
+        <div id="about-body" class="modal-body"></div>
+        <div class="modal-footer">
+          <button id="about-ok" class="btn-primary" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
