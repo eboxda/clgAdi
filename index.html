@@ -1,0 +1,373 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Auto Typer JS Generator</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 25px;
+    background: #101827;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+
+.container {
+    max-width: 1000px;
+    margin: auto;
+}
+
+h1 {
+    color: #38bdf8;
+}
+
+h3 {
+    color: #93c5fd;
+}
+
+textarea {
+    width: 100%;
+    height: 220px;
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    padding: 15px;
+    font-family: Consolas, monospace;
+    font-size: 14px;
+    resize: vertical;
+}
+
+select, button {
+    padding: 12px 18px;
+    margin: 8px 5px 8px 0;
+    border: none;
+    border-radius: 6px;
+}
+
+select {
+    background: #334155;
+    color: white;
+}
+
+button {
+    background: #0284c7;
+    color: white;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #0369a1;
+}
+
+.generate {
+    background: #16a34a;
+}
+
+.copy {
+    background: #7c3aed;
+}
+
+.clear {
+    background: #dc2626;
+}
+
+.output {
+    height: 300px;
+}
+
+.status {
+    color: #4ade80;
+    margin-top: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Auto Typer JS Generator</h1>
+
+<p>Convert your source code into a JavaScript auto-typing script.</p>
+
+<h3>1. Enter Your Original Code</h3>
+
+<textarea id="sourceCode"
+placeholder="Paste your Python, JavaScript, C, HTML or CSS code here..."></textarea>
+
+<h3>2. Select Typing Speed</h3>
+
+<select id="speed">
+    <option value="10">Very Fast</option>
+    <option value="30" selected>Normal</option>
+    <option value="50">Slow</option>
+    <option value="100">Very Slow</option>
+</select>
+
+<h3>3. Generate JavaScript Code</h3>
+
+<button class="generate" onclick="generateJS()">
+    Generate JavaScript
+</button>
+
+<button class="clear" onclick="clearAll()">
+    Clear All
+</button>
+
+<h3>4. Generated JavaScript Output</h3>
+
+<textarea id="generatedCode"
+class="output"
+placeholder="Generated JavaScript code will appear here..."></textarea>
+
+<br>
+
+<button class="copy" onclick="copyJS()">
+    Copy Generated JS
+</button>
+
+<div class="status" id="status">
+Ready!
+</div>
+
+</div>
+
+<script>
+
+function generateJS() {
+
+    const source = document.getElementById("sourceCode").value;
+    const speed = Number(document.getElementById("speed").value);
+
+    if (!source.trim()) {
+        alert("Please enter your original code!");
+        return;
+    }
+
+    // Safely encode source code
+    const encodedCode = JSON.stringify(source);
+
+    // Generate JavaScript auto typer
+    const generated = `(() => {
+
+    // Remove previous installation
+    if (window.autoTyperCleanup) {
+        window.autoTyperCleanup();
+    }
+
+    const code = ${encodedCode};
+    const typingSpeed = ${speed};
+
+    let typing = false;
+    let timer = null;
+    let position = 0;
+    let editor = null;
+    let model = null;
+    let mode = null;
+
+    function stopTyping() {
+        if (timer) clearInterval(timer);
+        timer = null;
+        typing = false;
+        console.log("Auto typing stopped!");
+    }
+
+    function startTyping() {
+
+        if (typing) return;
+
+        // Detect supported Monaco editor
+        const monaco = window.monaco;
+        const models = monaco?.editor?.getModels?.() || [];
+
+        if (models.length > 0) {
+
+            model = models[0];
+
+            const language =
+                typeof model.getLanguageId === "function"
+                ? model.getLanguageId()
+                : "unknown";
+
+            console.log("Detected editor language:", language);
+
+            if (language === "python" &&
+                !confirm("This editor is Python. Continue with the supplied code?")) {
+                return;
+            }
+
+            mode = "monaco";
+
+        } else {
+
+            // Detect textarea
+            editor = document.querySelector("textarea");
+
+            if (editor) {
+                mode = "textarea";
+            } else {
+                // Detect contenteditable
+                editor = document.querySelector('[contenteditable="true"]');
+
+                if (editor) {
+                    mode = "contenteditable";
+                }
+            }
+        }
+
+        if (!mode) {
+            alert("Supported editor not found!");
+            return;
+        }
+
+        if (!confirm("Start auto typing? Press ESC to stop.")) {
+            return;
+        }
+
+        position = 0;
+        typing = true;
+
+        if (mode === "textarea") {
+            editor.focus();
+            editor.value = "";
+        }
+
+        if (mode === "contenteditable") {
+            editor.focus();
+            editor.textContent = "";
+        }
+
+        console.log("Auto typing started!");
+
+        timer = setInterval(() => {
+
+            if (!typing || position >= code.length) {
+                stopTyping();
+                console.log("Typing completed!");
+                return;
+            }
+
+            position++;
+
+            const currentText = code.slice(0, position);
+
+            if (mode === "monaco") {
+
+                model.setValue(currentText);
+
+            } else if (mode === "textarea") {
+
+                const setter = Object.getOwnPropertyDescriptor(
+                    HTMLTextAreaElement.prototype,
+                    "value"
+                ).set;
+
+                setter.call(editor, currentText);
+
+                editor.dispatchEvent(
+                    new Event("input", { bubbles: true })
+                );
+
+            } else if (mode === "contenteditable") {
+
+                editor.textContent = currentText;
+
+                editor.dispatchEvent(
+                    new InputEvent("input", {
+                        bubbles: true,
+                        inputType: "insertText",
+                        data: code[position - 1]
+                    })
+                );
+
+            }
+
+        }, typingSpeed);
+
+    }
+
+    function keyboardHandler(event) {
+
+        if (
+            event.shiftKey &&
+            event.key.toLowerCase() === "t" &&
+            !event.repeat
+        ) {
+            event.preventDefault();
+            startTyping();
+        }
+
+        if (event.key === "Escape" && typing) {
+            stopTyping();
+        }
+
+    }
+
+    document.addEventListener("keydown", keyboardHandler);
+
+    window.autoTyperCleanup = () => {
+        stopTyping();
+        document.removeEventListener("keydown", keyboardHandler);
+        delete window.autoTyperCleanup;
+        console.log("Auto Typer removed!");
+    };
+
+    console.log("Auto Typer installed!");
+    console.log("SHIFT + T = Start");
+    console.log("ESC = Stop");
+    console.log("Run autoTyperCleanup() to uninstall.");
+
+})();`;
+
+    document.getElementById("generatedCode").value = generated;
+
+    document.getElementById("status").textContent =
+        "JavaScript generated successfully!";
+
+}
+
+function copyJS() {
+
+    const output = document.getElementById("generatedCode");
+
+    if (!output.value) {
+        alert("Generate JavaScript first!");
+        return;
+    }
+
+    navigator.clipboard.writeText(output.value)
+    .then(() => {
+        document.getElementById("status").textContent =
+            "Generated JavaScript copied!";
+    })
+    .catch(() => {
+        output.select();
+        document.execCommand("copy");
+
+        document.getElementById("status").textContent =
+            "Copied!";
+    });
+
+}
+
+function clearAll() {
+
+    document.getElementById("sourceCode").value = "";
+    document.getElementById("generatedCode").value = "";
+
+    document.getElementById("status").textContent = "Cleared!";
+
+}
+
+</script>
+
+</body>
+</html>
