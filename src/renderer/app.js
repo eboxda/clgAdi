@@ -112,6 +112,10 @@ const toolbar = createToolbar(toolbarEl, {
     const tab = store.getActiveTab();
     if (tab && tab.url) runAction(() => api.browser.openExternal(tab.url));
   },
+  onTogglePick: () => {
+    store.setState({ inspectorVisible: true, activeInspectorTab: "html" });
+    htmlInspector.togglePickMode();
+  },
   onToggleDock: () => {
     const next = store.getState().dockMode === "right" ? "bottom" : "right";
     store.setState({ dockMode: next });
@@ -134,7 +138,12 @@ const splitPane = createSplitPane({
 const statusBar = createStatusBar(statusBarEl);
 
 // Persistent inspector panels (keeps Monaco editor & state warm across tab switches)
-const htmlInspector = createHtmlInspector({ api, onNotice: showNotice, getActiveTabId });
+const htmlInspector = createHtmlInspector({
+  api,
+  onNotice: showNotice,
+  getActiveTabId,
+  onPickStateChange: pickMode => store.setState({ pickMode })
+});
 const cssInspector = createSourceInspector({ kind: "css", api, onNotice: showNotice, getActiveTabId });
 const jsInspector = createSourceInspector({ kind: "js", api, onNotice: showNotice, getActiveTabId });
 const networkMonitor = createNetworkMonitor({ api, onNotice: showNotice, getActiveTabId });
@@ -411,6 +420,13 @@ api.events.onCdpDetached(payload => {
   }
 });
 
+api.events.onNodePicked(payload => {
+  if (payload && payload.tabId === store.getState().activeTabId) {
+    store.setState({ inspectorVisible: true, activeInspectorTab: "html" });
+    htmlInspector.handleNodePicked(payload);
+  }
+});
+
 api.events.onNotice(notice => {
   if (notice && notice.message) {
     showNotice(notice.level || "info", notice.message);
@@ -420,7 +436,13 @@ api.events.onNotice(notice => {
 api.events.onUiCommand(payload => {
   const command = payload && payload.command;
   if (command === "focus-address") toolbar.focusAddressBar();
-  else if (command === "toggle-inspector") store.setState({ inspectorVisible: !store.getState().inspectorVisible });
+  else if (command === "toggle-pick-mode") {
+    store.setState({ inspectorVisible: true, activeInspectorTab: "html" });
+    htmlInspector.togglePickMode();
+  } else if (command === "start-pick-mode") {
+    store.setState({ inspectorVisible: true, activeInspectorTab: "html" });
+    htmlInspector.togglePickMode(true);
+  } else if (command === "toggle-inspector") store.setState({ inspectorVisible: !store.getState().inspectorVisible });
   else if (command === "open-inspector") store.setState({ inspectorVisible: true });
   else if (command === "toggle-dock") store.setState({ dockMode: store.getState().dockMode === "right" ? "bottom" : "right" });
   else if (command === "show-about") openAboutModal();

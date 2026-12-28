@@ -1,5 +1,5 @@
-// Local Monaco Editor wrapper with automatic read-only fallback viewer.
-// Clearly distinguishes local inspection from editing any remote website.
+// Local Monaco Editor wrapper supporting both Read-Only inspection and Live Preview Editing.
+// Live edits modify ONLY the in-memory page rendered in this Chromium tab—never the remote server.
 
 let monacoPromise = null;
 
@@ -17,7 +17,6 @@ function loadMonaco() {
     }
 
     try {
-      // Configure web worker base path strictly to local 'self' assets.
       const baseUrl = new URL("./vendor/monaco/vs", window.location.href).toString();
       window.MonacoEnvironment = {
         getWorkerUrl() {
@@ -40,11 +39,17 @@ function loadMonaco() {
 }
 
 /**
- * Creates a reusable source code viewer panel powered by local Monaco Editor (read-only by default).
+ * Creates a reusable source code viewer/editor panel powered by local Monaco Editor.
  * @param {HTMLElement} host
- * @param {{ onCopy: (text: string) => void, onSave: (content: string, filename: string) => void }} callbacks
+ * @param {{ onCopy: (text: string) => void, onSave: (content: string, filename: string) => void, allowEdit?: boolean, applyLabel?: string, onApply?: (text: string) => void }} callbacks
  */
-export function createCodeViewer(host, { onCopy, onSave }) {
+export function createCodeViewer(host, {
+  onCopy,
+  onSave,
+  allowEdit = false,
+  applyLabel = "Apply Live",
+  onApply = null
+}) {
   const root = document.createElement("div");
   root.className = "code-viewer";
 
@@ -58,10 +63,22 @@ export function createCodeViewer(host, { onCopy, onSave }) {
   const badgeEl = document.createElement("span");
   badgeEl.className = "readonly-badge";
   badgeEl.textContent = "READ-ONLY · Local Snapshot";
-  badgeEl.title = "Inspecting local copy; changes never alter the remote website.";
+  badgeEl.title = "Inspecting local copy; changes never alter the remote server.";
 
   const actions = document.createElement("div");
   actions.className = "code-viewer-actions";
+
+  const editToggleBtn = document.createElement("button");
+  editToggleBtn.type = "button";
+  editToggleBtn.className = "btn-mini";
+  editToggleBtn.textContent = "Edit Live";
+  editToggleBtn.hidden = !allowEdit;
+
+  const applyBtn = document.createElement("button");
+  applyBtn.type = "button";
+  applyBtn.className = "btn-mini btn-apply";
+  applyBtn.textContent = applyLabel;
+  applyBtn.hidden = !allowEdit || !onApply;
 
   const wrapBtn = document.createElement("button");
   wrapBtn.type = "button";
@@ -88,30 +105,51 @@ export function createCodeViewer(host, { onCopy, onSave }) {
   saveBtn.className = "btn-mini";
   saveBtn.textContent = "Save";
 
-  actions.append(wrapBtn, findBtn, selectAllBtn, copyBtn, saveBtn);
+  actions.append(editToggleBtn, applyBtn, wrapBtn, findBtn, selectAllBtn, copyBtn, saveBtn);
   bar.append(labelEl, badgeEl, actions);
 
   const stage = document.createElement("div");
   stage.className = "code-viewer-stage";
 
-  const fallbackPre = document.createElement("pre");
-  fallbackPre.className = "code-fallback wrap";
-  const fallbackCode = document.createElement("code");
-  fallbackPre.appendChild(fallbackCode);
-  stage.appendChild(fallbackPre);
+  // Editable textarea fallback so live editing works even before Monaco finishes loading.
+  const fallbackArea = document.createElement("textarea");
+  fallbackArea.className = "code-fallback wrap";
+  fallbackArea.spellcheck = false;
+  fallbackArea.readOnly = true;
+  stage.appendChild(fallbackArea);
 
   root.append(bar, stage);
   host.appendChild(root);
 
   let editor = null;
   let wordWrap = true;
+  let editable = false;
   let currentText = "";
   let currentLang = "html";
   let currentFilename = "source.html";
 
+  fallbackArea.addEventListener("input", () => {
+    currentText = fallbackArea.value;
+  });
+
+  function syncEditUi() {
+    editToggleBtn.classList.toggle("active", editable);
+    editToggleBtn.textContent = editable ? "Editing ON" : "Edit Live";
+    fallbackArea.readOnly = !editable;
+    if (editor) {
+      editor.updateOptions({ readOnly: !editable });
+    }
+    if (editable) {
+      badgeEl.textContent = "LIVE EDIT · Local Tab Only";
+      badgeEl.className = "readonly-badge edit-active";
+    } else {
+      badgeEl.className = "readonly-badge";
+    }
+  }
+
   loadMonaco().then(monaco => {
     if (!monaco || !stage.isConnected) return;
-    fallbackPre.hidden = true;
+    fallbackArea.hidden = true;
     const editorContainer = document.createElement("div");
     editorContainer.className = "monaco-host";
     stage.appendChild(editorContainer);
@@ -120,7 +158,7 @@ export function createCodeViewer(host, { onCopy, onSave }) {
       value: currentText,
       language: currentLang,
       theme: "vs-dark",
-      readOnly: true,
+      readOnly: !editable,
       automaticLayout: true,
       wordWrap: wordWrap ? "on" : "off",
       minimap: { enabled: false },
@@ -130,14 +168,25 @@ export function createCodeViewer(host, { onCopy, onSave }) {
       renderLineHighlight: "line",
       tabSize: 2
     });
+
+    editor.onDidChangeModelContent(() => {
+      if (editor) currentText = editor.getValue();
+    });
   });
 
-  function setValue({ text = "", language = "plaintext", label = "", filename = "source.txt", badge = "READ-ONLY · Local Snapshot" } = {}) {
+  function setValue({ text = "", language = "plaintext", label = "", filename = "source.txt", badge = "READ-ONLY · Local Snapshot", startEditable = false } = {}) {
     currentText = String(text || "");
     currentLang = language;
     currentFilename = filename || "source.txt";
     labelEl.textContent = label || currentFilename;
-    badgeEl.textContent = badge;
+    if (allowEdit && typeof startEditable === "boolean") {
+      editable = startEditable;
+      syncEditUi();
+    }
+    if (!editable) {
+      badgeEl.textContent = badge;
+      badgeEl.className = "readonly-badge";
+    }
 
     if (editor && window.monaco) {
       const model = editor.getModel();
@@ -153,29 +202,44 @@ export function createCodeViewer(host, { onCopy, onSave }) {
       }
       editor.setScrollTop(0);
     } else {
-      fallbackCode.textContent = currentText || "(empty)";
+      fallbackArea.value = currentText;
     }
   }
 
   function getValue() {
-    return currentText;
+    if (editor) return editor.getValue();
+    return fallbackArea.value;
+  }
+
+  function setEditable(next) {
+    if (!allowEdit) return;
+    editable = Boolean(next);
+    syncEditUi();
   }
 
   function relayout() {
     if (editor) editor.layout();
   }
 
+  editToggleBtn.addEventListener("click", () => {
+    editable = !editable;
+    syncEditUi();
+    if (!editable) badgeEl.textContent = "READ-ONLY · Local Snapshot";
+  });
+
+  applyBtn.addEventListener("click", () => {
+    if (onApply) onApply(getValue());
+  });
+
   wrapBtn.addEventListener("click", () => {
     wordWrap = !wordWrap;
     wrapBtn.classList.toggle("active", wordWrap);
-    fallbackPre.classList.toggle("wrap", wordWrap);
+    fallbackArea.classList.toggle("wrap", wordWrap);
     if (editor) editor.updateOptions({ wordWrap: wordWrap ? "on" : "off" });
   });
 
   findBtn.addEventListener("click", () => {
-    if (editor) {
-      editor.trigger("toolbar", "actions.find");
-    }
+    if (editor) editor.trigger("toolbar", "actions.find");
   });
 
   selectAllBtn.addEventListener("click", () => {
@@ -186,16 +250,13 @@ export function createCodeViewer(host, { onCopy, onSave }) {
         editor.focus();
       }
     } else {
-      const range = document.createRange();
-      range.selectNodeContents(fallbackCode);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
+      fallbackArea.focus();
+      fallbackArea.select();
     }
   });
 
-  copyBtn.addEventListener("click", () => onCopy(currentText));
-  saveBtn.addEventListener("click", () => onSave(currentText, currentFilename));
+  copyBtn.addEventListener("click", () => onCopy(getValue()));
+  saveBtn.addEventListener("click", () => onSave(getValue(), currentFilename));
 
-  return { setValue, getValue, relayout };
+  return { setValue, getValue, setEditable, relayout };
 }

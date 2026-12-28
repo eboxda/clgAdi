@@ -36,6 +36,8 @@ class CdpTabSession {
     this.liveMonitoring = true;
     this.liveDebounceMs = LIMITS.DEFAULT_LIVE_DEBOUNCE_MS;
     this.domChangeCount = 0;
+    /** @type {Map<string, { sourceURL: string, isInline: boolean, title: string }>} */
+    this.styleSheets = new Map();
 
     this._networkFlushTimer = null;
     this._domDebounceTimer = null;
@@ -113,6 +115,8 @@ class CdpTabSession {
   resetForNavigation() {
     this.domChangeCount = 0;
     this.mainDocumentRequestId = null;
+    this.pickMode = false;
+    this.styleSheets.clear();
     this.capture.clear({ force: false });
     this._scheduleNetworkFlush();
   }
@@ -176,6 +180,15 @@ class CdpTabSession {
     if (method === "Network.loadingFailed") {
       this.capture.recordFailure(params);
       this._scheduleNetworkFlush();
+      return;
+    }
+
+    if (method === "CSS.styleSheetAdded" && params && params.header) {
+      this.styleSheets.set(params.header.styleSheetId, {
+        sourceURL: params.header.sourceURL || "",
+        isInline: Boolean(params.header.isInline),
+        title: params.header.title || ""
+      });
       return;
     }
 
@@ -451,8 +464,8 @@ class CdpTabSession {
     };
   }
 
-  _getStyleSheetMeta(_styleSheetId) {
-    return { sourceURL: "" };
+  _getStyleSheetMeta(styleSheetId) {
+    return this.styleSheets.get(styleSheetId) || { sourceURL: "", isInline: false, title: "" };
   }
 
   /**
