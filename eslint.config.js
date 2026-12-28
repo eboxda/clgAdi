@@ -37,7 +37,9 @@ const browserGlobals = {
   Node: "readonly",
   SVGElement: "readonly",
   Map: "readonly",
-  Set: "readonly"
+  Set: "readonly",
+  TextDecoder: "readonly",
+  Uint8Array: "readonly"
 };
 
 const sharedRules = {
